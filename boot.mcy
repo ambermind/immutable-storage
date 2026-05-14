@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026, Sylvain Huet, Ambermind
+// Minimacy (r) Demonstration
+
+use storage.immutable.vars;;
+use storage.immutable.config;;
+
+fun computeUsage(storageVolumeName)=
+	echoLn "> compute disk usage";
+	let listFind(volumeList(), lambda(v)= volumeName(v)==storageVolumeName) -> volume in
+	let head(partitionList(volume)) -> partition in
+	let partitionUserSectors(partition) -> total in
+	let partitionComputeUsedSectors(partition) -> used in
+	let intFromFloat(ceil(100.*.floatFromInt(used)/.floatFromInt(total))) -> usedPercentage in
+	(
+		echoLn strFormat("> disk usage *%", usedPercentage);
+		set Usage=usedPercentage
+	);;
+
+//------------------ MM-2350 boot
+//
+//
+#ifdef MM2350Device
+
+use core.net.ipOverEth;;
+use driver.generic.display;;
+use baremetal.mm2350.boot;;
+
+const LOGO= strFromLzw(strFromHex(strBuild([
+"ffe0012058d0204181071502f8036ee1c1860f0dfe18289120458b043fe0cb0860230040100811801012c38078011e700406c310c996180c6450c90f00383887",
+"48e2248120c0a003364141294408c250121800183be00f002c68848841802a04020036039c668244880804ae5601e018f00f4022916420a01d76154200b38f44",
+"d28020f79fd2b7ff001912c90182a108811001b8aa3724210625230030840182807fc00e93043401c03078100cfc0196d141448b0c7e38b4c801a3451e1f2a4a",
+"f4f3d1e2bf1f362db6e6683120"
+])), nil);;
+
+const GAUGE_X=0;;
+const GAUGE_Y=28;;
+
+fun drawGauge(x)=
+	bitmapFillRectangle(uiBuffer(), GAUGE_X, GAUGE_Y, 104, 9, 0xffffff, nil);
+	bitmapFillRectangle(uiBuffer(), GAUGE_X+1, GAUGE_Y+1, 102, 7, 0, nil);
+	bitmapFillRectangle(uiBuffer(), GAUGE_X+2, GAUGE_Y+2, max(0, min( 100, x)), 5, 0xffffff, nil);
+	drawStringRight(128, GAUGE_Y+1, if x==nil then "..." else strFormat(" *%",x), false);;
+	
+fun usageLoop()=
+	drawGauge(computeUsage(MM2350_VOLUME_NAME));
+	uiUpdate();
+	onTimeout(1000*MM2350_GAUGE_REFRESH, #usageLoop);;
+
+fun uiInit ()=
+	uiStart(10, 10, 128, 64, nil, "Immutable storage");
+	bitmapErase(uiBuffer(), 0);
+	drawBitmap(8, 0, LOGO, 112);
+	if (!strEmpty(IP_LEFT))  then drawString(0, 39, strFormat("<- *",IP_LEFT), false);
+	if (!strEmpty(IP_RIGHT)) then drawStringRight(128, 47, strFormat("* ->",IP_RIGHT), false);
+	bitmapFillRectangle(uiBuffer(), 0, 55, nil, nil, 0xffffff, nil);
+	drawStringCenter(64, 56, "Immutable storage", true);
+	drawGauge(nil);
+	uiUpdate();;
+
+
+fun main ()=
+	if (!strEmpty(IP_LEFT))  then netStatic(netUp(ETH_LEFT),  IP_LEFT,  IP_LEFT_MASK , nil, nil);
+	if (!strEmpty(IP_RIGHT)) then netStatic(netUp(ETH_RIGHT), IP_RIGHT, IP_RIGHT_MASK, nil, nil);
+
+	uiInit();
+	threadStart("usage", #usageLoop);
+	start("storage.immutable");;
+
+//------------------ Raspberry Pi 4 boot
+//
+//
+#elifdef RPi4Device
+
+use core.net.ipOverEth;;
+
+fun usageLoop()=
+	computeUsage(RPI4_VOLUME_NAME);
+	onTimeout(1000*RPI4_GAUGE_REFRESH, #usageLoop);;
+
+fun main() = 
+	netStatic(netUp("eth0"), IP_ETH0, IP_ETH0_MASK, nil, nil);
+	fs();
+	net();
+	threadStart("usage", #usageLoop);
+	start("storage.immutable");;
+
+//------------------ Computer boot
+//
+//
+#else
+fun main ()=
+	start("storage.immutable");;
+
+#endif

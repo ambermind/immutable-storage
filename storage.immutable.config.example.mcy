@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026, Sylvain Huet, Ambermind
+// Minimacy (r) Demonstration
+
+//------------------- config
+const ROOT_PATH="immutable/";;	// root path on the physical storage
+const MAX_UPLOAD_SIZE = 1024*256;;	// maximum upload size in bytes
+
+const HOST_USER="foobar";;	// on linux-like system, the server will switch to this user account as soon as http and ssh server are started.
+
+const HTTP_ENABLED=true;;
+const HTTP_TIMEOUT=30000;;
+// HTTPS server:
+//const HTTP_ADDR="127.0.0.1";;
+//const HTTP_PORT=8443;;
+//const TLS_SERVER_KEY="foobar.com.key.pem";;
+//const TLS_SERVER_KEY_PWD= "";;
+//const TLS_SERVER_CER="foobar.com.cer.pem";;
+//const TLS_LOGIN_CER="loginAuthority.cer.pem";;
+//const TLS_LOGIN_LIST:(list Str)="foobar"::nil;;
+// HTTP server:
+const HTTP_ADDR="0.0.0.0";;
+const HTTP_PORT=8080;;
+const TLS_SERVER_KEY="";;
+const TLS_SERVER_KEY_PWD= "";;
+const TLS_SERVER_CER="";;
+const TLS_LOGIN_CER="";;
+const TLS_LOGIN_LIST:(list Str)=nil;;
+
+// SFTP/SCP server
+const SSH_ENABLED=true;;
+const SSH_ADDR="0.0.0.0";;
+const SSH_PORT=1234;;
+const SSH_SERVER_KEY="ed25519_private.pem";;	// generation: openssl genpkey -algorithm ed25519 -out ed25519_private.pem
+const SSH_SERVER_KEY_PWD="";;
+const SSH_PASSWORDS:(hashmap Str->Str)= nil;;	// hashmapInit(8, ["foobar", "8ef9601a03170c3452e337c72522afd7|2f696c3ddd840c98814b7c3ee34c31fbc5e5d501eb800f3e48d9dd6d13a1ee34"]::nil);;
+const SSH_PUBLICKEYS:(hashmap Str->Str)= nil;;	// hashmapInit(8, ["foobar", "AAAAC3NzaC1lZDI1NTE5AAAAIBkRUQrg+i+STX6A6XTMRthZ2OoRWmNDczBECr7j+hlt"]::nil);;
+
+// WHITE LIST of authorized IPs (nil means anyone)
+const IP_LIST:(list Str)=nil;;	//"192.168.0.100"::nil;;
+
+//------------------ MM2350
+const IP_LEFT:Str=nil;;	//	"192.168.0.10";;
+const IP_LEFT_MASK="255.255.255.0";;
+
+const IP_RIGHT:Str="169.254.1.1";;
+const IP_RIGHT_MASK="255.255.0.0";;
+
+const MM2350_VOLUME_NAME="sd0";;
+const MM2350_GAUGE_REFRESH= 60*5;;	// refresh gauge every 5 minutes
+
+//------------------ Raspberry Pi 4
+const IP_ETH0:Str="169.254.1.1";;
+const IP_ETH0_MASK="255.255.0.0";;
+
+const RPI4_VOLUME_NAME="sd0";;	// set "usb0" when you want to use a usb storage key
+const RPI4_GAUGE_REFRESH= 60*5;;	// refresh gauge every 5 minutes
+
+
+
+

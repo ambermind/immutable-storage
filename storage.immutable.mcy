@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026, Sylvain Huet, Ambermind
+// Minimacy (r) Demonstration
+
+//------------------- imports and constants
+use core.net.ssh;;
+use core.net.ssh.sftp.srv;;
+use core.net.http;;
+use core.net.http.srv;;
+use core.net.mime;;
+use core.crypto.hash;;
+
+use storage.immutable.vars;;
+use storage.immutable.config;;
+
+const DEBUG=true;;
+
+const SaveLock=lockCreate();;
+
+
+// assume that path starts with '/'
+fun getLocalPath(path) = strConcat(ROOT_PATH, strTail(path, 1));;
+
+fun immutableStorageDir(path)=
+	quicksort(listMap(diskListInfo(getLocalPath(path)), lambda(f)=
+		let strConcat("/", strTail(fileInfoName(f), strLength(ROOT_PATH))) -> fileName in
+		mkFileInfo(nil, fileInfoIsDir(f), fileName, fileInfoSize(f), fileInfoUpdate(f))
+	), lambda(a, b)= strCmp(fileInfoName(a),fileInfoName(b))<0);;
+
+fun loadImmutableFile(path)= load(getLocalPath(path));;
+
+fun saveImmutableFile(path, content)=
+	let getLocalPath(path) -> localPath in
+	lockSync(SaveLock, lambda()=
+		if strEmpty(content) || strLength(content)>MAX_UPLOAD_SIZE then "Exceeds upload limit"
+		else if fileInfo(localPath)<>nil then "File exists"
+		else void save(content, localPath)
+	);;
+
+// ssh password
+fun passwordEncode(password)=
+	let hexFromStr(strRand(16)) -> salt in
+	strFormat("*|*", salt, hexFromStr(sha256(strConcat(salt,password))));;
+
+fun passwordCheck(password, stored)=
+	let strSplit("|", stored) -> salt::hash::_ in
+	hash==hexFromStr(sha256(strConcat(salt,password)));;
+
+//----------------SSH
+// scp -O -P 1234 x.txt foobar@127.0.0.1:/abc/y.txt
+fun checkAuth(h, authMode, login, authData)=
+	let tcpRemoteIp(sshStream(h)) -> ip in (
+		if DEBUG then echoLn strFormat("> SSH check authentication * * * from *", authMode, login, authData, ip);
+		if IP_LIST<>nil && !listContains(IP_LIST, ip) then return false
+	);
+	sftpServerOnNotify(h, lambda(code, data)= if DEBUG then echoLn strFormat("> SSH notified with '*'", code));
+	sftpServerOnDir(h, lambda(path)=
+		if DEBUG then echoLn strFormat("> SSH get directory * (*)", path,getLocalPath(path));
+		immutableStorageDir(path)
+	);
+	sftpServerOnGet(h, lambda(path)=
+		if DEBUG then echoLn strFormat("> SSH get file * (*)", path,getLocalPath(path));
+		loadImmutableFile(path)
+	);
+	sftpServerOnPut(h, lambda(path, content) = 
+		if DEBUG then echoLn strFormat("> SSH put file * (*)", path,getLocalPath(path));
+		let saveImmutableFile(path, content) -> error in
+		if error<>nil then void echoLn error
+		else true
+	);
+	match authMode with
+	"password" -> authData<>nil && passwordCheck(authData, hashmapGet(SSH_PASSWORDS, login)),
+	"publicKey" -> authData<>nil && hashmapGet(SSH_PUBLICKEYS, login)==authData,
+	_ -> false;;
+
+fun sshStart()=
+	if SSH_ENABLED then
+	let SFTP_OPTION_SFTP | SFTP_OPTION_SCP_GET | SFTP_OPTION_SCP_PUT -> options in
+	let sftpServerStart(load(SSH_SERVER_KEY), SSH_SERVER_KEY_PWD, SSH_ADDR, SSH_PORT, options, #checkAuth) -> sshServer in
+	if sshServer==nil then void echoLn strFormat("> SSH server could not be started on *:*", SSH_ADDR, SSH_PORT)
+	else (
+		echoLn strFormat("> SSH server started on *:*", SSH_ADDR, SSH_PORT);
+		true
+	);;
+
+//----------------HTTP
+
+const SERVER_CERTIFICATE_RELOAD_PERIOD= 3600*24;;
+var HttpSrv;;
+
+fun uriEncode(uri)= strJoin("/", listMap(strSplit("/",uri), lambda(word)=urlFromStr(word)));;
+
+fun pathFromUri(uri)=
+	let cleanPath(uri) -> path in
+	if strStartsWith(path,"/") then path;;
+
+fun handleHttpDir(h, uri)=
+	if DEBUG then echoLn strFormat("> HTTP handleHttpDir *", uri);
+	let pathFromUri(uri) -> path in
+	if path<>nil then
+	let immutableStorageDir(path) -> lFiles in
+	strBuild([
+	"<body style='font-family:Consolas'>",
+	"<H1>",uri,"</H1>",
+	if Usage<>nil then ["<p>disk usage: ", Usage, "%</p>"],
+	"<table>",
+	"<thead style='background:#ddd'><td>File</td><td>Size (bytes)</td><td>Last modification</td></thead>",
+	if path<>"/" then ["<tr><td><a href=\"", uriEncode(parentDir(path)),"\">..</a></td><td>", "</td><td>", "</td></tr>"],
+	listMap(lFiles, lambda(f)=
+		let if strStartsWith(fileInfoName(f), path) then strTail(fileInfoName(f),strLength(path)) else fileInfoName(f) -> clearName in
+		["<tr><td><a href=\"", uriEncode(fileInfoName(f)),"\">", xmlFromStr(clearName),"</a><td>", fileInfoSize(f),"</td><td>", fullDate(fileInfoUpdate(f)),"</td></tr>"]),
+	"</table><br/><br/>",
+	"<form method=POST action='",uriEncode(uri),"' enctype='multipart/form-data'>
+	Upload: <input type=file name=file onchange='this.form.submit()'/>
+	(max file size: ",MAX_UPLOAD_SIZE," bytes)
+	</form>"
+	]);;
+
+fun handleHttpGet(h, uri)=
+	if DEBUG then echoLn strFormat("> HTTP handleHttpGet *", uri);
+	let pathFromUri(uri) -> path in
+	if path<>nil then
+	let loadImmutableFile(path) -> content in
+	if content==nil then (
+		httpSrvSetStatus(h, HTTP_1_0, 404, "File not found");
+		""
+	)
+	else (
+		let mimeFromFilename(path) -> mime in
+		if mime<>nil then httpSrvSetHeader(h, "Content-Type", mime);
+		content
+	);;
+
+fun handleHttpPost(h, uri)=
+	let httpSrvParseArgs(h) -> [hashmapStrings, hashmapFiles] in
+	let hashmapGet(hashmapFiles, "file") -> [name, content] in
+	let pathFromUri(strConcat(uri, name)) -> path in (
+		if DEBUG then echoLn strFormat("> HTTP handleHttpPost *: * (* bytes)", uri, name, strLength(content));
+		if path<>nil then
+		let saveImmutableFile(path, content) -> error in
+		if error<>nil then void httpSrvSetStatus(h, HTTP_1_1, 403, error)
+		else httpSrvRedirect(h, uri)
+	);;
+
+
+fun httpLoadHostList ()=
+	if !strEmpty(TLS_SERVER_KEY) then
+	[load(TLS_SERVER_KEY), TLS_SERVER_KEY_PWD, load(TLS_SERVER_CER)::nil, load(TLS_LOGIN_CER)]::nil;;
+
+fun httpCertificateReload ()=
+	onTimeout(SERVER_CERTIFICATE_RELOAD_PERIOD*1000, (lambda ()=
+		let httpLoadHostList() -> hostList in
+		if hostList<>nil then httpSrvUpdateHostList(HttpSrv, hostList);
+		httpCertificateReload();
+	));;
+
+fun httpStart()=
+	set HttpSrv=httpSrvStartEx(httpLoadHostList(), HTTP_ADDR, HTTP_PORT, lambda(h)=
+
+		let httpSrvGetRemote(h) -> [ip, port] in (
+			echoLn strFormat("> HTTP Request from *:*", ip, port);
+			if IP_LIST<>nil && !listContains(IP_LIST, ip) then return false
+		);
+
+		httpSrvOnRequest(h, lambda(verb, uri)=
+
+			if TLS_LOGIN_LIST<>nil then
+			let httpSrvGetClientCertificateLogin(h) -> login in
+			if !listContains(TLS_LOGIN_LIST, login) then (
+				httpSrvSetStatus(h, HTTP_1_0, 403, "Forbidden access");
+				return ""
+			);
+
+			let strFromUrl(uri)->uri in
+			match verb with
+				"GET" ->
+					if strEndsWith(uri,"/") then handleHttpDir(h, uri)
+					else handleHttpGet(h, uri),
+				"POST" -> handleHttpPost(h, uri),
+				_ -> "Unknown command"
+		);
+		true
+	);
+	if HttpSrv==nil then void echoLn strFormat("> Http server could not be started on *:*", HTTP_ADDR, HTTP_PORT)
+	else (
+		echoLn strFormat("> Http server started on *:*", HTTP_ADDR, HTTP_PORT);
+		httpSrvSetDefaultTimeout(HttpSrv, HTTP_TIMEOUT);
+		httpCertificateReload();
+		true
+	);;
+
+
+
+//----------------HTTP
+
+fun main()=
+	let args()-> passwordToEncode::_ in
+//	let "foobar" -> passwordToEncode in
+	if passwordToEncode<>nil then (
+		echoLn passwordToEncode;
+		echoLn passwordEncode(passwordToEncode);
+		exit()
+	);
+	sshStart();
+	httpStart();
+	if !strEmpty(HOST_USER) then setHostUser(HOST_USER);
+	consoleStart(nil);;
