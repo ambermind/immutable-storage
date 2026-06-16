@@ -49,10 +49,11 @@ fun passwordCheck(password, stored)=
 //----------------SSH
 // scp -O -P 1234 x.txt foobar@127.0.0.1:/abc/y.txt
 fun checkAuth(h, authMode, login, authData)=
-	let tcpRemoteIp(sshStream(h)) -> ip in (
+	let tcpRemoteIp(tcpFromStream(sshStream(h))) -> ip in (
 		if DEBUG then echoLn strFormat("> SSH check authentication * * * from *", authMode, login, authData, ip);
 		if IP_LIST<>nil && !listContains(IP_LIST, ip) then return false
 	);
+	sftpServerSetMaxRequestSize(h, MAX_UPLOAD_SIZE);
 	sftpServerOnNotify(h, lambda(code, data)= if DEBUG then echoLn strFormat("> SSH notified with '*'", code));
 	sftpServerOnDir(h, lambda(path)=
 		if DEBUG then echoLn strFormat("> SSH get directory * (*)", path,getLocalPath(path));
@@ -76,10 +77,12 @@ fun checkAuth(h, authMode, login, authData)=
 fun sshStart()=
 	if SSH_ENABLED then
 	let SFTP_OPTION_SFTP | SFTP_OPTION_SCP_GET | SFTP_OPTION_SCP_PUT -> options in
-	let sftpServerStart(load(SSH_SERVER_KEY), SSH_SERVER_KEY_PWD, SSH_ADDR, SSH_PORT, options, #checkAuth) -> sshServer in
-	if sshServer==nil then void echoLn strFormat("> SSH server could not be started on *:*", SSH_ADDR, SSH_PORT)
+	let sftpServerStart(load(SSH_SERVER_KEY), SSH_SERVER_KEY_PWD, SSH_ADDR, SSH_PORT, options, #checkAuth) -> sftpServer in
+	if sftpServer==nil then void echoLn strFormat("> SSH server could not be started on *:*", SSH_ADDR, SSH_PORT)
 	else (
 		echoLn strFormat("> SSH server started on *:*", SSH_ADDR, SSH_PORT);
+		sftpServerSetIdleTimeout(sftpServer, SSH_IDLE_TIMEOUT);
+		sftpServerSetMaxConnections(sftpServer, SSH_MAX_CONNECTIONS, SSH_EVICTION_TIMEOUT);
 		true
 	);;
 
@@ -155,15 +158,15 @@ fun httpCertificateReload ()=
 	));;
 
 fun httpStart()=
-	set HttpSrv=httpSrvStartEx(httpLoadHostList(), HTTP_ADDR, HTTP_PORT, lambda(h)=
+	set HttpSrv=httpSrvStartExt(httpLoadHostList(), HTTP_ADDR, HTTP_PORT, lambda(h)=
 
 		let httpSrvGetRemote(h) -> [ip, port] in (
 			echoLn strFormat("> HTTP Request from *:*", ip, port);
 			if IP_LIST<>nil && !listContains(IP_LIST, ip) then return false
 		);
+		httpSrvSetMaxRequestSize(h, MAX_UPLOAD_SIZE);
 
 		httpSrvOnRequest(h, lambda(verb, uri)=
-
 			if TLS_LOGIN_LIST<>nil then
 			let httpSrvGetClientCertificateLogin(h) -> login in
 			if !listContains(TLS_LOGIN_LIST, login) then (
@@ -184,7 +187,8 @@ fun httpStart()=
 	if HttpSrv==nil then void echoLn strFormat("> Http server could not be started on *:*", HTTP_ADDR, HTTP_PORT)
 	else (
 		echoLn strFormat("> Http server started on *:*", HTTP_ADDR, HTTP_PORT);
-		httpSrvSetDefaultTimeout(HttpSrv, HTTP_TIMEOUT);
+		httpSrvSetDefaultIdleTimeout(HttpSrv, HTTP_IDLE_TIMEOUT);
+		httpSrvSetMaxConnections(HttpSrv, HTTP_MAX_CONNECTIONS, HTTP_EVICTION_TIMEOUT);
 		httpCertificateReload();
 		true
 	);;

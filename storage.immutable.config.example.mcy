@@ -9,7 +9,9 @@ const MAX_UPLOAD_SIZE = 1024*256;;	// maximum upload size in bytes
 const HOST_USER="foobar";;	// on linux-like system, the server will switch to this user account as soon as http and ssh server are started.
 
 const HTTP_ENABLED=true;;
-const HTTP_TIMEOUT=30000;;
+const HTTP_MAX_CONNECTIONS=16;;
+const HTTP_IDLE_TIMEOUT=30;;
+const HTTP_EVICTION_TIMEOUT=10;;
 // HTTPS server:
 //const HTTP_ADDR="127.0.0.1";;
 //const HTTP_PORT=8443;;
@@ -35,6 +37,9 @@ const SSH_SERVER_KEY="ed25519_private.pem";;	// generation: openssl genpkey -alg
 const SSH_SERVER_KEY_PWD="";;
 const SSH_PASSWORDS:(hashmap Str->Str)= nil;;	// hashmapInit(8, ["foobar", "8ef9601a03170c3452e337c72522afd7|2f696c3ddd840c98814b7c3ee34c31fbc5e5d501eb800f3e48d9dd6d13a1ee34"]::nil);;
 const SSH_PUBLICKEYS:(hashmap Str->Str)= nil;;	// hashmapInit(8, ["foobar", "AAAAC3NzaC1lZDI1NTE5AAAAIBkRUQrg+i+STX6A6XTMRthZ2OoRWmNDczBECr7j+hlt"]::nil);;
+const SSH_MAX_CONNECTIONS=16;;
+const SSH_IDLE_TIMEOUT=60*10;;
+const SSH_EVICTION_TIMEOUT=10;;
 
 // WHITE LIST of authorized IPs (nil means anyone)
 const IP_LIST:(list Str)=nil;;	//"192.168.0.100"::nil;;
