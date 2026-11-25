@@ -12,10 +12,7 @@ fun computeUsage(storageVolumeName)=
 	let partitionUserSectors(partition) -> total in
 	let partitionComputeUsedSectors(partition) -> used in
 	let intFromFloat(ceil(100.*.floatFromInt(used)/.floatFromInt(total))) -> usedPercentage in
-	(
-		echoLn strFormat("> disk usage *%", usedPercentage);
-		set Usage=usedPercentage
-	);;
+	set Usage= echoLn strFormat("*% (*KB / *KB)", usedPercentage, used/2, total/2);;
 
 //------------------ MM-2350 boot
 //
@@ -80,6 +77,24 @@ fun usageLoop()=
 
 fun main() = 
 	netStatic(netUp("eth0"), IP_ETH0, IP_ETH0_MASK, nil, nil);
+	fs();
+	net();
+	threadStart("usage", #usageLoop);
+	start("storage.immutable");;
+
+//------------------ UEFI boot
+//
+//
+#elifdef UefiDevice
+
+use core.net.ipOverEth;;
+
+fun usageLoop()=
+	computeUsage(UEFI_VOLUME_NAME);
+	onTimeout(1000*UEFI_GAUGE_REFRESH, #usageLoop);;
+
+fun main() = 
+	netDhcp(netUp("eth0"));
 	fs();
 	net();
 	threadStart("usage", #usageLoop);

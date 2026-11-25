@@ -32,9 +32,9 @@ const TLS_LOGIN_LIST:(list Str)=nil;;
 // SFTP/SCP server
 const SSH_ENABLED=true;;
 const SSH_ADDR="0.0.0.0";;
-const SSH_PORT=1234;;
-const SSH_SERVER_KEY="ed25519_private.pem";;	// generation: openssl genpkey -algorithm ed25519 -out ed25519_private.pem
-const SSH_SERVER_KEY_PWD="";;
+const SSH_PORT=2222;;
+const SSH_SERVER_KEY="ed25519_private.pem";;
+const SSH_SERVER_KEY_PWD="foobar";;
 const SSH_PASSWORDS:(hashmap Str->Str)= nil;;	// hashmapInit(8, ["foobar", "8ef9601a03170c3452e337c72522afd7|2f696c3ddd840c98814b7c3ee34c31fbc5e5d501eb800f3e48d9dd6d13a1ee34"]::nil);;
 const SSH_PUBLICKEYS:(hashmap Str->Str)= nil;;	// hashmapInit(8, ["foobar", "AAAAC3NzaC1lZDI1NTE5AAAAIBkRUQrg+i+STX6A6XTMRthZ2OoRWmNDczBECr7j+hlt"]::nil);;
 const SSH_MAX_CONNECTIONS=16;;
@@ -61,6 +61,6 @@ const IP_ETH0_MASK="255.255.0.0";;
 const RPI4_VOLUME_NAME="sd0";;	// set "usb0" when you want to use a usb storage key
 const RPI4_GAUGE_REFRESH= 60*5;;	// refresh gauge every 5 minutes
 
-
-
+const UEFI_VOLUME_NAME="uefi0";;
+const UEFI_GAUGE_REFRESH= 60*5;;	// refresh gauge every 5 minutes
 

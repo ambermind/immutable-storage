@@ -9,6 +9,8 @@ use core.net.http;;
 use core.net.http.srv;;
 use core.net.mime;;
 use core.crypto.hash;;
+use core.crypto.key;;
+use core.crypto.ed25519;;
 
 use storage.immutable.vars;;
 use storage.immutable.config;;
@@ -47,7 +49,7 @@ fun passwordCheck(password, stored)=
 	hash==hexFromStr(sha256(strConcat(salt,password)));;
 
 //----------------SSH
-// scp -O -P 1234 x.txt foobar@127.0.0.1:/abc/y.txt
+// scp -O -P 2222 x.txt foobar@127.0.0.1:/abc/y.txt
 fun checkAuth(h, authMode, login, authData)=
 	let tcpRemoteIp(tcpFromStream(sshStream(h))) -> ip in (
 		if DEBUG then echoLn strFormat("> SSH check authentication * * * from *", authMode, login, authData, ip);
@@ -74,10 +76,22 @@ fun checkAuth(h, authMode, login, authData)=
 	"publicKey" -> authData<>nil && hashmapGet(SSH_PUBLICKEYS, login)==authData,
 	_ -> false;;
 
+fun getSSHKey()=
+	let load(SSH_SERVER_KEY) -> pem in
+	if pem<>nil then pem
+	else 
+	let ed25519Key ed25519Create() -> key in
+	let pemFromPrivateKey(key, SSH_SERVER_KEY_PWD) -> pem in (
+		echoLn strFormat("> SSH server key generated in *", SSH_SERVER_KEY);
+		save(pem, SSH_SERVER_KEY);
+		pem
+	);;
+	
 fun sshStart()=
 	if SSH_ENABLED then
 	let SFTP_OPTION_SFTP | SFTP_OPTION_SCP_GET | SFTP_OPTION_SCP_PUT -> options in
-	let sftpServerStart(load(SSH_SERVER_KEY), SSH_SERVER_KEY_PWD, SSH_ADDR, SSH_PORT, options, #checkAuth) -> sftpServer in
+	let getSSHKey() -> pem in
+	let sftpServerStart(pem, SSH_SERVER_KEY_PWD, SSH_ADDR, SSH_PORT, options, #checkAuth) -> sftpServer in
 	if sftpServer==nil then void echoLn strFormat("> SSH server could not be started on *:*", SSH_ADDR, SSH_PORT)
 	else (
 		echoLn strFormat("> SSH server started on *:*", SSH_ADDR, SSH_PORT);
@@ -105,7 +119,7 @@ fun handleHttpDir(h, uri)=
 	strBuild([
 	"<body style='font-family:Consolas'>",
 	"<H1>",uri,"</H1>",
-	if Usage<>nil then ["<p>disk usage: ", Usage, "%</p>"],
+	if Usage<>nil then ["<p>disk usage: ", Usage, "</p>"],
 	"<table>",
 	"<thead style='background:#ddd'><td>File</td><td>Size (bytes)</td><td>Last modification</td></thead>",
 	if path<>"/" then ["<tr><td><a href=\"", uriEncode(parentDir(path)),"\">..</a></td><td>", "</td><td>", "</td></tr>"],

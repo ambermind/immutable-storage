@@ -3,4 +3,4 @@
 // Minimacy (r) Demonstration
 
 //------------------- common constants
-var Usage:Int;;	// on bare-metal, share the usage percent of the disk
+var Usage:Str;;	// on bare-metal, share the usage percent of the disk
